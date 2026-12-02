@@ -152,6 +152,71 @@ def load_default_layout() -> Dict[str, Any]:
     return DEFAULT_LAYOUT
 
 
+def apply_workspace(targets: List[Dict[str, Any]]) -> Tuple[bool, str]:
+    """Arranges application windows, with verification of the process path and categorization of success."""
+    if not targets:
+        return True, "No windows to reposition"
+
+    success_count = 0
+    total = len(targets)
+
+    for target in targets:
+        title = target.get("title", "").strip()
+        exec_path = target.get("exec_path", "").strip()
+        matched_windows = gw.getWindowsWithTitle(title) if title else []
+
+        if not matched_windows and exec_path:
+            try:
+                os.startfile(exec_path)
+                for _ in range(10):
+                    time.sleep(0.5)
+                    matched_windows = gw.getWindowsWithTitle(title) if title else []
+                    if matched_windows:
+                        break
+            except Exception as e:
+                print(f"[WARN] Error launching {exec_path}: {e}")
+
+        selected_win = None
+        if matched_windows and exec_path:
+            for w in matched_windows:
+                try:
+                    hwnd = getattr(w, "_hWnd", None)
+                    if isinstance(hwnd, int):
+                        pid = ctypes.c_ulong()
+                        ctypes.windll.user32.GetWindowThreadProcessId(
+                            hwnd, ctypes.byref(pid)
+                        )
+                        if pid.value > 0:
+                            proc_exe = psutil.Process(pid.value).exe()
+                            if os.path.normcase(proc_exe) == os.path.normcase(exec_path):
+                                selected_win = w
+                                break
+                except Exception:
+                    pass
+
+        if not selected_win and matched_windows:
+            selected_win = matched_windows[0]
+
+        if selected_win:
+            try:
+                if selected_win.isMinimized:
+                    selected_win.restore()
+                selected_win.moveTo(int(target.get("x", 0)), int(target.get("y", 0)))
+                selected_win.resizeTo(int(target.get("width", 800)), int(target.get("height", 600)))
+                selected_win.activate()
+                success_count += 1
+            except Exception as e:
+                if "Error code from Windows: 0" not in str(e):
+                    print(f"[WARN] Error moving window {title}: {e}")
+
+    if success_count == total:
+        return True, f"Full success is placing all windows ({success_count}/{total})"
+    elif success_count > 0:
+        return True, f"Partial success: placed {success_count}/{total} windows"
+    else:
+        return False, "Failed to find or to place any windows"
+
+
 def execute_command(command: Optional[str], args: Any) -> Tuple[bool, str]:
     """Executes dispatcher commands (hotkey, write, open_url, workspace)."""
     try:
@@ -174,37 +239,7 @@ def execute_command(command: Optional[str], args: Any) -> Tuple[bool, str]:
         elif command == "workspace":
             if not isinstance(args, list):
                 return False, "Invalid workspace format (list of windows required)"
-
-            for target in args:
-                title = target.get("title", "")
-                exec_path = target.get("exec_path", "")
-                matched_windows = gw.getWindowsWithTitle(title)
-
-                if not matched_windows and exec_path:
-                    try:
-                        os.startfile(exec_path)
-                        for _ in range(10):
-                            time.sleep(0.5)
-                            matched_windows = gw.getWindowsWithTitle(title)
-                            if matched_windows:
-                                break
-                    except Exception as e:
-                        print(f"[WARN] Error launching {exec_path}: {e}")
-
-                # Move and resize window
-                if matched_windows:
-                    win = matched_windows[0]
-                    try:
-                        if win.isMinimized:
-                            win.restore()
-                        win.moveTo(target["x"], target["y"])
-                        win.resizeTo(target["width"], target["height"])
-                        win.activate()
-                    except Exception as e:
-                        if "Error code from Windows: 0" not in str(e):
-                            print(f"[WARN] Error moving window {title}: {e}")
-
-            return True, "Workspace layout applied"
+            return apply_workspace(args)
 
         return False, f"Unknown command: {command}"
     except Exception as e:

@@ -191,6 +191,30 @@ class TestSecurity(unittest.TestCase):
             )
         )
 
+    @patch("time.time", return_value=1700000000.5)
+    @patch(
+        "modules.security.get_or_create_secret",
+        return_value="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    )
+    def test_verify_socket_payload_cryptojs_cross_compatibility(
+        self, mock_secret, mock_time
+    ):
+        """Verifies byte-for-byte HMAC-SHA256 compatibility between JS CryptoJS and Python hmac."""
+        # Signature computed by JavaScript CryptoJS.HmacSHA256(
+        #   "hotkeyctrl+shift+m1700000000.123",
+        #   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        # ).toString(CryptoJS.enc.Hex)
+        js_signature = (
+            "94b3a5b82e90ac73e34b9a6ac1f7d7752920ae9a00376a7eeae0bac89d6535e7"
+        )
+        payload = {
+            "command": "hotkey",
+            "args": "ctrl+shift+m",
+            "timestamp": "1700000000.123",
+            "signature": js_signature,
+        }
+        self.assertTrue(verify_socket_payload(payload, "action"))
+
 
 if __name__ == "__main__":
     unittest.main()

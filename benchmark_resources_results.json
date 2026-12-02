@@ -1,0 +1,18 @@
+{
+    "duration_s": 60,
+    "interval_s": 0.5,
+    "samples_per_phase": 120,
+    "idle": {
+        "mean_cpu_percent": 0.08,
+        "mean_ram_rss_mb": 75.36,
+        "handles": 290,
+        "threads": 6
+    },
+    "active": {
+        "mean_cpu_percent": 1.01,
+        "max_cpu_percent": 6.2,
+        "mean_ram_rss_mb": 75.37,
+        "handles": 288,
+        "threads": 5
+    }
+}

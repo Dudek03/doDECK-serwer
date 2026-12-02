@@ -28,7 +28,7 @@
             min-height: 100vh;
         }
         .container {
-            max-width: 800px;
+            max-width: 860px;
             width: 100%;
         }
         .header {
@@ -90,8 +90,16 @@
             color: var(--accent-green);
             margin-bottom: 16px;
         }
-        .form-group {
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 180px;
+            gap: 12px;
             margin-bottom: 16px;
+        }
+        @media (max-width: 600px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
         }
         .form-group label {
             display: block;
@@ -130,6 +138,28 @@
             cursor: not-allowed;
             transform: none;
         }
+        .export-actions {
+            display: none;
+            gap: 10px;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+        .btn-secondary {
+            flex: 1;
+            min-width: 200px;
+            padding: 11px 16px;
+            background: #0f172a;
+            color: var(--accent-blue);
+            border: 1px solid var(--accent-blue);
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn-secondary:hover {
+            background: rgba(56, 189, 248, 0.12);
+        }
         .progress-box {
             display: none;
             margin-top: 18px;
@@ -152,17 +182,25 @@
             color: var(--text-muted);
             text-align: center;
         }
+        .section-title {
+            display: none;
+            margin-top: 24px;
+            margin-bottom: 8px;
+            font-size: 15px;
+            color: var(--accent-blue);
+            font-weight: 600;
+        }
         .results-table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 20px;
+            margin-top: 8px;
             display: none;
         }
         .results-table th, .results-table td {
-            padding: 12px 14px;
+            padding: 11px 12px;
             text-align: left;
             border-bottom: 1px solid var(--border-color);
-            font-size: 14px;
+            font-size: 13.5px;
         }
         .results-table th {
             background: #0f172a;
@@ -188,7 +226,7 @@
             padding: 12px;
             font-family: monospace;
             font-size: 12px;
-            max-height: 160px;
+            max-height: 170px;
             overflow-y: auto;
             color: #94a3b8;
             display: none;
@@ -199,25 +237,35 @@
     <div class="container">
         <div class="header">
             <h1>doDECK Benchmark RTT</h1>
-            <p>Empiryczny pomiar latencji WebSocket + HMAC vs HTTP POST (N = 100 prób)</p>
+            <p>Empiryczny pomiar latencji WebSocket (czysty transport) + HMAC vs HTTP POST (Keep-Alive)</p>
         </div>
 
         <div class="card">
             <div id="device-status" class="status-badge">Wykrywanie środowiska...</div>
 
             <div id="qr-section" class="qr-section">
-                <h3>Skanuj smartfonem Xiaomi 11T 5G</h3>
+                <h3>Skanuj smartfonem</h3>
                 <p>Otwórz aparat w telefonie i zeskanuj kod, aby zmierzyć latencję bezpośrednio przez sieć Wi-Fi:</p>
                 <div id="qrcode-canvas"></div>
                 <p id="qr-url-text" style="word-break: break-all; font-family: monospace; font-size: 11px; margin-top: 6px;"></p>
             </div>
 
-            <div class="form-group">
-                <label>Klucz sesji doDECK (HMAC Secret):</label>
-                <input type="text" id="secret-input" class="form-input" placeholder="Wczytywanie klucza sesji..." />
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Klucz sesji doDECK (HMAC Secret):</label>
+                    <input type="text" id="secret-input" class="form-input" placeholder="Wczytywanie klucza sesji..." />
+                </div>
+                <div class="form-group">
+                    <label>Liczba serii (po 100 prób):</label>
+                    <select id="runs-select" class="form-input" onchange="updateStartButtonLabel()">
+                        <option value="1">1 seria (N = 100)</option>
+                        <option value="3" selected>3 serie (N = 300)</option>
+                        <option value="5">5 serii (N = 500)</option>
+                    </select>
+                </div>
             </div>
 
-            <button id="btn-start" class="btn-start" onclick="runBenchmark()">Rozpocznij test opóźnień (N = 100)</button>
+            <button id="btn-start" class="btn-start" onclick="runBenchmark()">Rozpocznij test opóźnień (3 serie × 100 prób)</button>
 
             <div id="progress-box" class="progress-box">
                 <div class="progress-bar-bg">
@@ -228,6 +276,12 @@
 
             <div id="log-box" class="log-box"></div>
 
+            <div id="export-actions" class="export-actions">
+                <button class="btn-secondary" onclick="downloadResultsJson()">⬇ Pobierz surowe wyniki (.json)</button>
+                <button class="btn-secondary" id="btn-copy-json" onclick="copyResultsJson()">📋 Kopiuj JSON do schowka</button>
+            </div>
+
+            <div id="agg-title" class="section-title">Wyniki zagregowane (Tab. 4.2)</div>
             <table id="results-table" class="results-table">
                 <thead>
                     <tr>
@@ -239,13 +293,35 @@
                 </thead>
                 <tbody id="results-body"></tbody>
             </table>
+
+            <div id="runs-title" class="section-title">Powtarzalność między seriami (Tab. 4.2a)</div>
+            <table id="runs-table" class="results-table">
+                <thead>
+                    <tr>
+                        <th>Seria (N = 100)</th>
+                        <th>WebSocket: Średnia / Mediana / p95</th>
+                        <th>HTTP POST: Średnia / Mediana / p95</th>
+                    </tr>
+                </thead>
+                <tbody id="runs-body"></tbody>
+            </table>
         </div>
     </div>
 
     <script>
-        const NUM_SAMPLES = 100;
+        const SAMPLES_PER_RUN = 100;
         let secretKey = '';
         let isLocalhost = false;
+        let lastExportPayload = null;
+
+        function updateStartButtonLabel() {
+            const numRuns = parseInt(document.getElementById('runs-select').value, 10) || 3;
+            const total = numRuns * SAMPLES_PER_RUN;
+            const label = numRuns === 1
+                ? `Rozpocznij test opóźnień (1 seria × ${SAMPLES_PER_RUN} prób)`
+                : `Rozpocznij test opóźnień (${numRuns} serie × ${SAMPLES_PER_RUN} prób, N = ${total})`;
+            document.getElementById('btn-start').textContent = label;
+        }
 
         function hmacSha256(secret, message) {
             if (typeof CryptoJS !== 'undefined' && CryptoJS.HmacSHA256) {
@@ -265,13 +341,11 @@
             const host = window.location.hostname;
             isLocalhost = (host === 'localhost' || host === '127.0.0.1');
 
-            // 1. Sprawdź czy sekret jest w hashu URL (#secret=...)
             if (window.location.hash.includes('secret=')) {
                 const params = new URLSearchParams(window.location.hash.substring(1));
                 secretKey = params.get('secret') || '';
             }
 
-            // 2. Jeśli jesteśmy na localhost, spróbuj pobrać pairing data i wygenerować QR
             if (isLocalhost) {
                 document.getElementById('device-status').textContent = 'Stacja robocza (PC / Localhost)';
                 document.getElementById('device-status').style.background = 'rgba(56, 189, 248, 0.15)';
@@ -292,90 +366,81 @@
                             text: mobileUrl,
                             width: 170,
                             height: 170,
-                            colorDark : "#000000",
-                            colorLight : "#ffffff",
-                            correctLevel : QRCode.CorrectLevel.M
+                            colorDark: "#000000",
+                            colorLight: "#ffffff",
+                            correctLevel: QRCode.CorrectLevel.M
                         });
                     }
                 } catch (_) {}
             } else {
-                // Urządzenie mobilne przez Wi-Fi
                 document.getElementById('device-status').textContent = 'Smartfon (Połączenie przez Wi-Fi)';
                 if (secretKey) {
                     document.getElementById('secret-input').value = secretKey;
                 }
             }
+            updateStartButtonLabel();
         });
 
-        async function runBenchmark() {
-            const btn = document.getElementById('btn-start');
-            btn.disabled = true;
+        async function runSingleSeries(runIndex, numRuns, secret, onProgress) {
+            const httpLatencies = [];
+            const wsLatencies = [];
+            let activeWsTransport = 'unknown';
 
-            try {
-                const secret = document.getElementById('secret-input').value.trim();
-                if (!secret) {
-                    alert('Proszę podać klucz sesji (Secret Key).');
-                    btn.disabled = false;
-                    return;
-                }
-
-                document.getElementById('progress-box').style.display = 'block';
-                document.getElementById('results-table').style.display = 'none';
-                document.getElementById('log-box').innerHTML = '';
-
-                const httpLatencies = [];
-                const wsLatencies = [];
-
-                // KROK 1: HTTP POST REST
-                log(`[1/2] Rozpoczynanie testu HTTP REST (próba N=${NUM_SAMPLES})...`);
-                for (let i = 0; i < NUM_SAMPLES; i++) {
-                    const start = performance.now();
-                    try {
-                        const resp = await fetch('/dispatcher/trigger', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'X-DoDeck-Secret': secret
-                            },
-                            body: JSON.stringify({ command: 'hotkey', args: 'shift' })
-                        });
-                        const end = performance.now();
-                        if (resp.ok) {
-                            httpLatencies.push(end - start);
-                        } else {
-                            log(`Błąd HTTP ${i}: status ${resp.status}`);
-                        }
-                    } catch (e) {
-                        log(`Błąd HTTP ${i}: ${e.message}`);
+            // KROK 1: HTTP POST REST (HTTP/1.1 Keep-Alive)
+            log(`[Seria ${runIndex}/${numRuns}] HTTP POST REST (N=${SAMPLES_PER_RUN})...`);
+            for (let i = 0; i < SAMPLES_PER_RUN; i++) {
+                const start = performance.now();
+                try {
+                    const resp = await fetch('/dispatcher/trigger', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-DoDeck-Secret': secret
+                        },
+                        body: JSON.stringify({ command: 'hotkey', args: 'shift' })
+                    });
+                    const end = performance.now();
+                    if (resp.ok) {
+                        httpLatencies.push(Number((end - start).toFixed(3)));
+                    } else {
+                        log(`Błąd HTTP S${runIndex} #${i}: status ${resp.status}`);
                     }
-                    const progress = Math.round(((i + 1) / (NUM_SAMPLES * 2)) * 100);
-                    document.getElementById('progress-fill').style.width = `${progress}%`;
-                    document.getElementById('progress-text').textContent = `Test HTTP REST: ${i + 1}/${NUM_SAMPLES}`;
-                    await new Promise(r => setTimeout(r, 10));
+                } catch (e) {
+                    log(`Błąd HTTP S${runIndex} #${i}: ${e.message}`);
                 }
+                onProgress(`Seria ${runIndex}/${numRuns} — HTTP POST: ${i + 1}/${SAMPLES_PER_RUN}`);
+                await new Promise(r => setTimeout(r, 10));
+            }
 
-                // KROK 2: WebSocket + HMAC
-                log(`[2/2] Łączenie z WebSocket (Socket.IO)...`);
-                const socket = io({ transports: ['websocket', 'polling'] });
+            // KROK 2: WebSocket + HMAC (wymuszony czysty transport websocket)
+            log(`[Seria ${runIndex}/${numRuns}] Łączenie WebSocket (transports: ['websocket'])...`);
+            const socket = io({ transports: ['websocket'], upgrade: false });
 
-                await new Promise((resolve) => {
-                    socket.on('connect', () => {
-                        log(`Połączono z WebSocket. Rozpoczynanie ${NUM_SAMPLES} prób...`);
-                        resolve();
-                    });
-                    socket.on('connect_error', (err) => {
-                        log(`Błąd połączenia WebSocket: ${err}`);
-                        resolve();
-                    });
+            const connected = await new Promise((resolve) => {
+                const timeout = setTimeout(() => {
+                    log(`Timeout połączenia WebSocket w serii ${runIndex}`);
+                    resolve(false);
+                }, 5000);
+                socket.on('connect', () => {
+                    clearTimeout(timeout);
+                    activeWsTransport = socket.io?.engine?.transport?.name || 'websocket';
+                    log(`[Seria ${runIndex}/${numRuns}] Połączono (transport: ${activeWsTransport}). Start N=${SAMPLES_PER_RUN}...`);
+                    resolve(true);
                 });
+                socket.on('connect_error', (err) => {
+                    clearTimeout(timeout);
+                    log(`Błąd połączenia WebSocket: ${err.message || err}`);
+                    resolve(false);
+                });
+            });
 
-                for (let i = 0; i < NUM_SAMPLES; i++) {
+            if (connected) {
+                for (let i = 0; i < SAMPLES_PER_RUN; i++) {
                     const timestamp = (Date.now() / 1000).toString();
                     const command = "hotkey";
                     const args = "shift";
                     const rawString = `${command}${args}${timestamp}`;
                     const signature = hmacSha256(secret, rawString);
-
                     const packet = { command, args, timestamp, signature };
 
                     const start = performance.now();
@@ -385,7 +450,7 @@
                             if (!handled) {
                                 handled = true;
                                 const end = performance.now();
-                                wsLatencies.push(end - start);
+                                wsLatencies.push(Number((end - start).toFixed(3)));
                                 resolve();
                             }
                         }, 1000);
@@ -395,72 +460,184 @@
                                 handled = true;
                                 clearTimeout(timer);
                                 const end = performance.now();
-                                wsLatencies.push(end - start);
+                                wsLatencies.push(Number((end - start).toFixed(3)));
                                 resolve();
                             }
                         });
                     });
 
-                    const progress = Math.round(50 + (((i + 1) / (NUM_SAMPLES * 2)) * 100));
-                    document.getElementById('progress-fill').style.width = `${progress}%`;
-                    document.getElementById('progress-text').textContent = `Test WebSocket + HMAC: ${i + 1}/${NUM_SAMPLES}`;
+                    onProgress(`Seria ${runIndex}/${numRuns} — WebSocket + HMAC: ${i + 1}/${SAMPLES_PER_RUN}`);
                     await new Promise(r => setTimeout(r, 10));
                 }
+            }
 
-                socket.disconnect();
-                btn.disabled = false;
-                document.getElementById('progress-text').textContent = 'Pomiary zakończone sukcesem!';
+            socket.disconnect();
+            return {
+                run: runIndex,
+                wsTransport: activeWsTransport,
+                wsLatencies,
+                httpLatencies
+            };
+        }
 
-                displayResults(wsLatencies, httpLatencies);
+        async function runBenchmark() {
+            const btn = document.getElementById('btn-start');
+            const runsSelect = document.getElementById('runs-select');
+            btn.disabled = true;
+            runsSelect.disabled = true;
+
+            try {
+                const secret = document.getElementById('secret-input').value.trim();
+                if (!secret) {
+                    alert('Proszę podać klucz sesji (Secret Key).');
+                    btn.disabled = false;
+                    runsSelect.disabled = false;
+                    return;
+                }
+
+                const numRuns = parseInt(runsSelect.value, 10) || 3;
+                const totalSteps = numRuns * SAMPLES_PER_RUN * 2;
+                let completedSteps = 0;
+
+                document.getElementById('progress-box').style.display = 'block';
+                document.getElementById('results-table').style.display = 'none';
+                document.getElementById('runs-table').style.display = 'none';
+                document.getElementById('agg-title').style.display = 'none';
+                document.getElementById('runs-title').style.display = 'none';
+                document.getElementById('export-actions').style.display = 'none';
+                document.getElementById('log-box').innerHTML = '';
+                lastExportPayload = null;
+
+                const allRuns = [];
+                const allWs = [];
+                const allHttp = [];
+
+                for (let r = 1; r <= numRuns; r++) {
+                    const result = await runSingleSeries(r, numRuns, secret, (statusText) => {
+                        completedSteps++;
+                        const pct = Math.min(100, Math.round((completedSteps / totalSteps) * 100));
+                        document.getElementById('progress-fill').style.width = `${pct}%`;
+                        document.getElementById('progress-text').textContent = statusText;
+                    });
+                    allRuns.push(result);
+                    allWs.push(...result.wsLatencies);
+                    allHttp.push(...result.httpLatencies);
+
+                    if (r < numRuns) {
+                        log(`Przerwa stabilizacyjna (1 s) przed serią ${r + 1}...`);
+                        await new Promise(res => setTimeout(res, 1000));
+                    }
+                }
+
+                const wsAgg = calculateStats(allWs);
+                const httpAgg = calculateStats(allHttp);
+
+                lastExportPayload = {
+                    metadata: {
+                        timestamp_iso: new Date().toISOString(),
+                        host: window.location.host,
+                        user_agent: navigator.userAgent,
+                        num_runs: numRuns,
+                        samples_per_run: SAMPLES_PER_RUN,
+                        total_samples_per_protocol: numRuns * SAMPLES_PER_RUN,
+                        ws_transport_requested: 'websocket',
+                        ws_transport_verified: allRuns.map(r => r.wsTransport),
+                        timer_api: 'performance.now()',
+                        inter_packet_delay_ms: 10
+                    },
+                    aggregated: {
+                        websocket: wsAgg,
+                        http: httpAgg
+                    },
+                    runs: allRuns.map(r => ({
+                        run: r.run,
+                        websocket: {
+                            stats: calculateStats(r.wsLatencies),
+                            raw_ms: r.wsLatencies
+                        },
+                        http: {
+                            stats: calculateStats(r.httpLatencies),
+                            raw_ms: r.httpLatencies
+                        }
+                    }))
+                };
+
+                displayResults(wsAgg, httpAgg, allRuns);
+                document.getElementById('export-actions').style.display = 'flex';
+                document.getElementById('progress-text').textContent = `Pomiary zakończone sukcesem (${numRuns} × ${SAMPLES_PER_RUN} prób)!`;
             } catch (err) {
                 log(`BŁĄD WYKONANIA BENCHMARKU: ${err.message}`);
                 console.error(err);
-                btn.disabled = false;
                 document.getElementById('progress-text').textContent = 'Wystąpił błąd podczas testu.';
+            } finally {
+                btn.disabled = false;
+                runsSelect.disabled = false;
             }
+        }
+
+        function percentile(sortedArr, p) {
+            if (!sortedArr.length) return 0;
+            const idx = Math.min(sortedArr.length - 1, Math.max(0, Math.ceil(sortedArr.length * p) - 1));
+            return sortedArr[idx];
         }
 
         function calculateStats(arr) {
             if (!arr || arr.length === 0) return null;
             const sorted = [...arr].sort((a, b) => a - b);
+            const n = sorted.length;
             const min = sorted[0];
-            const max = sorted[sorted.length - 1];
+            const max = sorted[n - 1];
             const sum = sorted.reduce((acc, v) => acc + v, 0);
-            const mean = sum / sorted.length;
-            const median = sorted.length % 2 === 0
-                ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2
-                : sorted[Math.floor(sorted.length / 2)];
-            const variance = sorted.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / sorted.length;
+            const mean = sum / n;
+            const median = n % 2 === 0
+                ? (sorted[n / 2 - 1] + sorted[n / 2]) / 2
+                : sorted[Math.floor(n / 2)];
+            const p95 = percentile(sorted, 0.95);
+            const p99 = percentile(sorted, 0.99);
+            const variance = n > 1
+                ? sorted.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / (n - 1)
+                : 0;
             const stdev = Math.sqrt(variance);
 
-            return { min, mean, median, max, stdev };
+            return {
+                count: n,
+                min: Number(min.toFixed(3)),
+                mean: Number(mean.toFixed(3)),
+                median: Number(median.toFixed(3)),
+                p95: Number(p95.toFixed(3)),
+                p99: Number(p99.toFixed(3)),
+                max: Number(max.toFixed(3)),
+                stdev: Number(stdev.toFixed(3))
+            };
         }
 
-        function displayResults(wsData, httpData) {
-            const ws = calculateStats(wsData);
-            const http = calculateStats(httpData);
-
+        function displayResults(ws, http, allRuns) {
             if (!ws && !http) {
                 log('Niewystarczająca liczba danych do podsumowania.');
                 return;
             }
 
-            const speedupMean = (ws && http) ? (http.mean / ws.mean).toFixed(2) : 'N/A';
-            const speedupMin = (ws && http) ? (http.min / ws.min).toFixed(2) : 'N/A';
-            const speedupMedian = (ws && http) ? (http.median / ws.median).toFixed(2) : 'N/A';
-            const speedupMax = (ws && http) ? (http.max / ws.max).toFixed(2) : 'N/A';
-            const jitterReduction = (ws && http) ? (http.stdev / ws.stdev).toFixed(2) : 'N/A';
+            const ratio = (a, b) => (a && b && b > 0) ? (a / b).toFixed(2) : 'N/A';
+
+            const speedupMin = ratio(http?.min, ws?.min);
+            const speedupMean = ratio(http?.mean, ws?.mean);
+            const speedupMedian = ratio(http?.median, ws?.median);
+            const speedupP95 = ratio(http?.p95, ws?.p95);
+            const speedupP99 = ratio(http?.p99, ws?.p99);
+            const speedupMax = ratio(http?.max, ws?.max);
+            const jitterReduction = ratio(http?.stdev, ws?.stdev);
 
             const rows = [
-                { label: 'Wartość minimalna (Min)', ws: ws ? `${ws.min.toFixed(2)} ms` : 'Brak danych', http: http ? `${http.min.toFixed(2)} ms` : 'Błąd żądań', gain: speedupMin !== 'N/A' ? `<b>${speedupMin}x</b> szybciej` : 'N/A' },
-                { label: 'Wartość średnia (Mean)', ws: ws ? `<span class="highlight-green">${ws.mean.toFixed(2)} ms</span>` : 'Brak danych', http: http ? `<span class="highlight-blue">${http.mean.toFixed(2)} ms</span>` : 'Błąd żądań', gain: speedupMean !== 'N/A' ? `<b>${speedupMean}x</b> szybciej` : 'N/A' },
-                { label: 'Mediana (Median)', ws: ws ? `${ws.median.toFixed(2)} ms` : 'Brak danych', http: http ? `${http.median.toFixed(2)} ms` : 'Błąd żądań', gain: speedupMedian !== 'N/A' ? `<b>${speedupMedian}x</b> szybciej` : 'N/A' },
-                { label: 'Wartość maksymalna (Max)', ws: ws ? `${ws.max.toFixed(2)} ms` : 'Brak danych', http: http ? `${http.max.toFixed(2)} ms` : 'Błąd żądań', gain: speedupMax !== 'N/A' ? `<b>${speedupMax}x</b> szybciej` : 'N/A' },
-                { label: 'Odchylenie standardowe (σ)', ws: ws ? `± ${ws.stdev.toFixed(2)} ms` : 'Brak danych', http: http ? `± ${http.stdev.toFixed(2)} ms` : 'Błąd żądań', gain: jitterReduction !== 'N/A' ? `<b>${jitterReduction}x</b> mniejszy jitter` : 'N/A' }
+                { label: 'Wartość minimalna (Min)', ws: ws ? `${ws.min.toFixed(2)} ms` : 'Brak', http: http ? `${http.min.toFixed(2)} ms` : 'Błąd', gain: speedupMin !== 'N/A' ? `<b>${speedupMin}x</b> szybciej` : 'N/A' },
+                { label: 'Wartość średnia (Mean)', ws: ws ? `<span class="highlight-green">${ws.mean.toFixed(2)} ms</span>` : 'Brak', http: http ? `<span class="highlight-blue">${http.mean.toFixed(2)} ms</span>` : 'Błąd', gain: speedupMean !== 'N/A' ? `<b>${speedupMean}x</b> szybciej` : 'N/A' },
+                { label: 'Mediana (Median)', ws: ws ? `${ws.median.toFixed(2)} ms` : 'Brak', http: http ? `${http.median.toFixed(2)} ms` : 'Błąd', gain: speedupMedian !== 'N/A' ? `<b>${speedupMedian}x</b> szybciej` : 'N/A' },
+                { label: 'Percentyl 95 (p95)', ws: ws ? `<b>${ws.p95.toFixed(2)} ms</b>` : 'Brak', http: http ? `<b>${http.p95.toFixed(2)} ms</b>` : 'Błąd', gain: speedupP95 !== 'N/A' ? `<b>${speedupP95}x</b> szybciej` : 'N/A' },
+                { label: 'Percentyl 99 (p99)', ws: ws ? `<b>${ws.p99.toFixed(2)} ms</b>` : 'Brak', http: http ? `<b>${http.p99.toFixed(2)} ms</b>` : 'Błąd', gain: speedupP99 !== 'N/A' ? `<b>${speedupP99}x</b> szybciej` : 'N/A' },
+                { label: 'Wartość maksymalna (Max)', ws: ws ? `${ws.max.toFixed(2)} ms` : 'Brak', http: http ? `${http.max.toFixed(2)} ms` : 'Błąd', gain: speedupMax !== 'N/A' ? `<b>${speedupMax}x</b>` : 'N/A' },
+                { label: 'Odchylenie standardowe (σ)', ws: ws ? `± ${ws.stdev.toFixed(2)} ms` : 'Brak', http: http ? `± ${http.stdev.toFixed(2)} ms` : 'Błąd', gain: jitterReduction !== 'N/A' ? `<b>${jitterReduction}x</b> mniejszy jitter` : 'N/A' }
             ];
 
-            const tbody = document.getElementById('results-body');
-            tbody.innerHTML = rows.map(r => `
+            document.getElementById('results-body').innerHTML = rows.map(r => `
                 <tr>
                     <td><b>${r.label}</b></td>
                     <td>${r.ws}</td>
@@ -469,11 +646,76 @@
                 </tr>
             `).join('');
 
+            document.getElementById('agg-title').style.display = 'block';
+            document.getElementById('agg-title').textContent = `Wyniki zagregowane — Tab. 4.2 (N = ${ws ? ws.count : 0} prób/protokół)`;
             document.getElementById('results-table').style.display = 'table';
+
+            // Tabela powtarzalności serii (Tab. 4.2a)
+            if (allRuns.length > 1) {
+                const runRows = allRuns.map(r => {
+                    const wsS = calculateStats(r.wsLatencies);
+                    const httpS = calculateStats(r.httpLatencies);
+                    const wsText = wsS ? `${wsS.mean.toFixed(2)} ms / ${wsS.median.toFixed(2)} ms / ${wsS.p95.toFixed(2)} ms` : 'Brak';
+                    const httpText = httpS ? `${httpS.mean.toFixed(2)} ms / ${httpS.median.toFixed(2)} ms / ${httpS.p95.toFixed(2)} ms` : 'Błąd';
+                    return `
+                        <tr>
+                            <td><b>Seria ${r.run}</b></td>
+                            <td><span class="highlight-green">${wsText}</span></td>
+                            <td><span class="highlight-blue">${httpText}</span></td>
+                        </tr>
+                    `;
+                }).join('');
+
+                document.getElementById('runs-body').innerHTML = runRows;
+                document.getElementById('runs-title').style.display = 'block';
+                document.getElementById('runs-table').style.display = 'table';
+            }
+
             if (speedupMean !== 'N/A') {
-                log(`Wygenerowano zestawienie wyników. Średni zysk WebSocket: ${speedupMean}x!`);
-            } else {
-                log(`Wygenerowano zestawienie wyników dla dostępnych danych.`);
+                log(`Wygenerowano zestawienie (N=${ws.count}). Średni zysk WebSocket: ${speedupMean}x!`);
+            }
+        }
+
+        function downloadResultsJson() {
+            if (!lastExportPayload) return;
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+            const filename = `dodeck_benchmark_rtt_${stamp}.json`;
+
+            const jsonStr = JSON.stringify(lastExportPayload, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            log(`Zapisano plik JSON: ${filename}`);
+        }
+
+        async function copyResultsJson() {
+            if (!lastExportPayload) return;
+            const jsonStr = JSON.stringify(lastExportPayload, null, 2);
+            const btn = document.getElementById('btn-copy-json');
+            try {
+                await navigator.clipboard.writeText(jsonStr);
+                btn.textContent = '✓ Skopiowano JSON!';
+                setTimeout(() => { btn.textContent = '📋 Kopiuj JSON do schowka'; }, 2000);
+            } catch (_) {
+                // Fallback dla kontekstu HTTP bez HTTPS (navigator.clipboard bywa zablokowany na IP w LAN)
+                const ta = document.createElement('textarea');
+                ta.value = jsonStr;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                btn.textContent = '✓ Skopiowano JSON!';
+                setTimeout(() => { btn.textContent = '📋 Kopiuj JSON do schowka'; }, 2000);
             }
         }
     </script>

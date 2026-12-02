@@ -94,7 +94,8 @@ def _is_signature_replayed(signature: str, current_time: float) -> bool:
     if signature in SEEN_SIGNATURES:
         return True
 
-    SEEN_SIGNATURES[signature] = current_time + 15
+    # Bufor unikalnosci z czasem retencji TTL = 25s > 2*delta_t (gdzie delta_t = 10s)
+    SEEN_SIGNATURES[signature] = current_time + 25
     return False
 
 

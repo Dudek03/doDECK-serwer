@@ -66,6 +66,85 @@ class TestDispatcher(unittest.TestCase):
         mock_win.resizeTo.assert_called_with(500, 500)
         mock_win.activate.assert_called_once()
 
+    def test_execute_workspace_empty(self):
+        success, msg = execute_command("workspace", [])
+        self.assertTrue(success)
+        self.assertIn("No windows to reposition", msg)
+
+    @patch("pygetwindow.getWindowsWithTitle")
+    def test_execute_workspace_failure(self, mock_get_windows):
+        mock_get_windows.return_value = []
+        target = [{"title": "NonExistentWindow", "x": 0, "y": 0, "width": 100, "height": 100}]
+        success, msg = execute_command("workspace", target)
+        self.assertFalse(success)
+        self.assertIn("Failed to find or to place any windows", msg)
+
+    @patch("pygetwindow.getWindowsWithTitle")
+    def test_execute_workspace_partial(self, mock_get_windows):
+        mock_win1 = MagicMock()
+        mock_win1.isMinimized = False
+        mock_get_windows.side_effect = [[mock_win1], []]
+        targets = [
+            {"title": "Win1", "x": 0, "y": 0, "width": 100, "height": 100},
+            {"title": "Win2", "x": 100, "y": 100, "width": 100, "height": 100},
+        ]
+        success, msg = execute_command("workspace", targets)
+        self.assertTrue(success)
+        self.assertIn("Partial success", msg)
+        self.assertIn("1/2", msg)
+
+    @patch("psutil.Process")
+    @patch("ctypes.windll.user32.GetWindowThreadProcessId")
+    @patch("pygetwindow.getWindowsWithTitle")
+    def test_execute_workspace_with_process_matching(self, mock_get_windows, mock_get_pid, mock_psutil_proc):
+        win_other = MagicMock()
+        win_other._hWnd = 1001
+        win_other.isMinimized = False
+
+        win_target = MagicMock()
+        win_target._hWnd = 1002
+        win_target.isMinimized = False
+
+        mock_get_windows.return_value = [win_other, win_target]
+
+        def fake_get_pid(hwnd, pid_ref):
+            if hwnd == 1001:
+                pid_ref._obj.value = 111
+            elif hwnd == 1002:
+                pid_ref._obj.value = 222
+            return 1
+
+        mock_get_pid.side_effect = fake_get_pid
+
+        def fake_proc(pid):
+            proc_mock = MagicMock()
+            if pid == 111:
+                proc_mock.exe.return_value = "C:\\OtherApp\\app.exe"
+            elif pid == 222:
+                proc_mock.exe.return_value = "C:\\TargetApp\\app.exe"
+            return proc_mock
+
+        mock_psutil_proc.side_effect = fake_proc
+
+        target = [
+            {
+                "title": "App",
+                "x": 50,
+                "y": 60,
+                "width": 800,
+                "height": 600,
+                "exec_path": "C:\\TargetApp\\app.exe",
+            }
+        ]
+
+        success, msg = execute_command("workspace", target)
+        self.assertTrue(success)
+        self.assertIn("Full success", msg)
+        self.assertIn("(1/1)", msg)
+        win_target.moveTo.assert_called_with(50, 60)
+        win_target.resizeTo.assert_called_with(800, 600)
+        win_other.moveTo.assert_not_called()
+
     def test_execute_unknown_command(self):
         success, msg = execute_command("invalid_cmd", "")
         self.assertFalse(success)

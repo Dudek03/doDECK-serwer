@@ -16,13 +16,13 @@ class TestPaths(unittest.TestCase):
         self.assertTrue(data_dir.endswith("doDECK"))
 
     def test_get_config_path_local_exists(self):
-        # W repozytorium buttons_config.json istnieje w cwd
+        # In the repository buttons_config.json exists in cwd
         path = get_config_path("buttons_config.json")
         self.assertTrue(os.path.isabs(path) or os.path.exists(path))
 
     @patch("os.getcwd", return_value=r"C:\Windows\System32")
     def test_get_config_path_ignores_system32(self, mock_getcwd):
-        # Gdy cwd to C:\Windows\System32, nie powinno zwracać C:\Windows\System32\buttons_config.json
+        # When cwd is C:\Windows\System32, it must not return C:\Windows\System32\buttons_config.json
         path = get_config_path("buttons_config.json")
         self.assertNotIn("System32", path)
         self.assertTrue("doDECK" in path)

@@ -58,6 +58,29 @@ class TestAudio(unittest.TestCase):
         mock_init.assert_called_once()
         mock_uninit.assert_called_once()
 
+    @patch("modules.audio.comtypes.CoUninitialize")
+    @patch("modules.audio.comtypes.CoInitialize")
+    def test_com_context_handles_rpc_e_changed_mode(self, mock_init, mock_uninit):
+        err = WindowsError()
+        err.winerror = 0x80010106
+        mock_init.side_effect = err
+        with com_context():
+            pass
+        mock_init.assert_called_once()
+        mock_uninit.assert_not_called()
+
+    @patch("modules.audio.comtypes.CoUninitialize")
+    @patch("modules.audio.comtypes.CoInitialize")
+    def test_com_context_raises_on_other_windows_error(self, mock_init, mock_uninit):
+        err = WindowsError()
+        err.winerror = 0x80004005  # E_FAIL
+        mock_init.side_effect = err
+        with self.assertRaises(WindowsError):
+            with com_context():
+                pass
+        mock_init.assert_called_once()
+        mock_uninit.assert_not_called()
+
     @patch("modules.audio.AudioUtilities")
     def test_get_session_audio_data_muted(self, mock_utils):
         mock_session = MagicMock()

@@ -80,7 +80,6 @@ export default function DevicePreview({
     return (
         <div className="preview-container">
             <div ref={containerRef} className="tablet-frame">
-                {/* BACKGROUND GRID */}
                 {isEditMode && (
                     <div
                         style={{

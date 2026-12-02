@@ -23,6 +23,14 @@ def com_context() -> Generator[None, None, None]:
     try:
         comtypes.CoInitialize()
         should_uninit = True
+    except WindowsError as e:
+        win_err = getattr(e, "winerror", None) or getattr(e, "hresult", None)
+        if win_err in (0x80010106, -2147417850) or (
+            isinstance(win_err, int) and (win_err & 0xFFFFFFFF) == 0x80010106
+        ):
+            should_uninit = False
+        else:
+            raise
     except Exception:
         should_uninit = False
     try:
@@ -59,12 +67,14 @@ def getAudioVolume() -> Tuple[Response, int]:
                     except Exception as inner_e:
                         print(f"[WARN] Error reading session: {inner_e}")
                         continue
-        return jsonify({
-            "count": len(apps),
-            "apps": apps,
-            "ilosc": len(apps),
-            "aplikacje": apps,
-        }), 200
+        return jsonify(
+            {
+                "count": len(apps),
+                "apps": apps,
+                "ilosc": len(apps),
+                "aplikacje": apps,
+            }
+        ), 200
     except Exception as outer_e:
         print(f"[ERROR] Main audio exception: {outer_e}")
         return jsonify({"error": str(outer_e)}), 500
@@ -81,7 +91,9 @@ def setAppVolume() -> Tuple[Response, int]:
             return jsonify({"error": "Missing required data"}), 400
 
         try:
-            parsed_volume: float = max(0, min(100, int(round(float(volume_value))))) / 100.0
+            parsed_volume: float = (
+                max(0, min(100, int(round(float(volume_value))))) / 100.0
+            )
         except (ValueError, TypeError):
             return jsonify({"error": "Invalid volume value"}), 400
 
@@ -99,10 +111,9 @@ def setAppVolume() -> Tuple[Response, int]:
                     continue
 
                 p_lower = proc_name.lower()
-                if (
-                    p_lower == target
-                    or p_lower.removesuffix(".exe") == target.removesuffix(".exe")
-                ):
+                if p_lower == target or p_lower.removesuffix(
+                    ".exe"
+                ) == target.removesuffix(".exe"):
                     try:
                         volume = session._ctl.QueryInterface(ISimpleAudioVolume)
                         volume.SetMasterVolume(parsed_volume, None)
@@ -233,7 +244,9 @@ def register_audio_events(socketio: SocketIO) -> None:
                 return
 
             try:
-                parsed_volume: float = max(0, min(100, int(round(float(volume_value))))) / 100.0
+                parsed_volume: float = (
+                    max(0, min(100, int(round(float(volume_value))))) / 100.0
+                )
             except (ValueError, TypeError):
                 return
 
@@ -250,10 +263,9 @@ def register_audio_events(socketio: SocketIO) -> None:
                         continue
 
                     p_lower = proc_name.lower()
-                    if (
-                        p_lower == target
-                        or p_lower.removesuffix(".exe") == target.removesuffix(".exe")
-                    ):
+                    if p_lower == target or p_lower.removesuffix(
+                        ".exe"
+                    ) == target.removesuffix(".exe"):
                         try:
                             volume = session._ctl.QueryInterface(ISimpleAudioVolume)
                             volume.SetMasterVolume(parsed_volume, None)
